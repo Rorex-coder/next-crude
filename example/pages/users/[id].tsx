@@ -1,61 +1,66 @@
-import { GetStaticProps, GetStaticPaths } from 'next'
-
-import { User } from '../../interfaces'
-import { sampleUserData } from '../../utils/sample-data'
+import { Heading, useToast, VStack } from '@chakra-ui/react'
+import { User } from '@prisma/client'
+import { GetServerSideProps, NextPage } from 'next'
+import { useRouter } from 'next/router'
+import React from 'react'
+import { mutate } from 'swr'
 import Layout from '../../components/Layout'
-import ListDetail from '../../components/ListDetail'
+import UserForm, { IFormValues } from '../../components/users/UserForm'
 
-type Props = {
-  item?: User
-  errors?: string
+interface IProps {
+  user: User
 }
 
-const StaticPropsDetail = ({ item, errors }: Props) => {
-  if (errors) {
-    return (
-      <Layout title="Error | Next.js + TypeScript Example">
-        <p>
-          <span style={{ color: 'red' }}>Error:</span> {errors}
-        </p>
-      </Layout>
-    )
+const UserCreate: NextPage<IProps> = ({ user }) => {
+  const toast = useToast()
+  const { replace } = useRouter()
+
+  const onSubmit = async (values: IFormValues) => {
+    try {
+      await fetch(`${process.env.NEXT_PUBLIC_API_URL}/users/${user.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(values),
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      })
+      toast({
+        status: 'success',
+        description: 'User successfully updated',
+        duration: 2000,
+      })
+      replace('/users')
+      mutate('/api/users', undefined, true)
+    } catch (e) {
+      toast({
+        status: 'error',
+        description: 'Failed to update user',
+        duration: 2000,
+      })
+    }
   }
 
   return (
-    <Layout
-      title={`${
-        item ? item.name : 'User Detail'
-      } | Next.js + TypeScript Example`}
-    >
-      {item && <ListDetail item={item} />}
+    <Layout title={user.username} backRoute="/users">
+      <VStack spacing={4} width="100%">
+        <Heading>User edition</Heading>
+        <UserForm
+          initialValues={{ username: user.username }}
+          onSubmit={onSubmit}
+        />
+      </VStack>
     </Layout>
   )
 }
 
-export default StaticPropsDetail
+export const getServerSideProps: GetServerSideProps<IProps> = async (ctx) => {
+  const user = await fetch(
+    `${process.env.API_URL}/users/${ctx.query.id}`
+  ).then((res) => res.json())
 
-export const getStaticPaths: GetStaticPaths = async () => {
-  // Get the paths we want to pre-render based on users
-  const paths = sampleUserData.map((user) => ({
-    params: { id: user.id.toString() },
-  }))
-
-  // We'll pre-render only these paths at build time.
-  // { fallback: false } means other routes should 404.
-  return { paths, fallback: false }
-}
-
-// This function gets called at build time on server-side.
-// It won't be called on client-side, so you can even do
-// direct database queries.
-export const getStaticProps: GetStaticProps = async ({ params }) => {
-  try {
-    const id = params?.id
-    const item = sampleUserData.find((data) => data.id === Number(id))
-    // By returning { props: item }, the StaticPropsDetail component
-    // will receive `item` as a prop at build time
-    return { props: { item } }
-  } catch (err) {
-    return { props: { errors: err.message } }
+  return {
+    props: { user },
   }
 }
+
+export default UserCreate
